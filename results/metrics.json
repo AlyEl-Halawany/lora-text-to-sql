@@ -1,0 +1,59 @@
+{
+ "base": {
+  "n": 120,
+  "execution_accuracy": 0.8,
+  "execution_accuracy_ci95": [
+   0.725,
+   0.8667
+  ],
+  "valid_sql_rate": 0.8833,
+  "exact_match": 0.3583,
+  "by_band": {
+   "0": {
+    "n": 1,
+    "execution_accuracy": 1.0
+   },
+   "1": {
+    "n": 92,
+    "execution_accuracy": 0.8587
+   },
+   "2": {
+    "n": 26,
+    "execution_accuracy": 0.5769
+   },
+   "3": {
+    "n": 1,
+    "execution_accuracy": 1.0
+   }
+  }
+ },
+ "tuned": {
+  "n": 120,
+  "execution_accuracy": 0.8167,
+  "execution_accuracy_ci95": [
+   0.75,
+   0.8833
+  ],
+  "valid_sql_rate": 0.9417,
+  "exact_match": 0.5833,
+  "by_band": {
+   "0": {
+    "n": 1,
+    "execution_accuracy": 1.0
+   },
+   "1": {
+    "n": 92,
+    "execution_accuracy": 0.8478
+   },
+   "2": {
+    "n": 26,
+    "execution_accuracy": 0.6923
+   },
+   "3": {
+    "n": 1,
+    "execution_accuracy": 1.0
+   }
+  }
+ },
+ "delta_execution_accuracy": 0.0167
+}

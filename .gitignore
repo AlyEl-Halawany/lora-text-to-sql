@@ -1,0 +1,4 @@
+results/adapter/
+__pycache__/
+*.pyc
+.venv/

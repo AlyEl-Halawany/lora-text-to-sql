@@ -2,7 +2,9 @@
  "device": "cpu",
  "gpu": "cpu",
  "vram_gb": 0.0,
+ "hardware": "1 CPU core, no GPU",
  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+ "license": "Apache 2.0",
  "dtype": "bfloat16",
  "lora": {
   "rank": 16,
@@ -29,12 +31,17 @@
   "strategy": "greedy",
   "max_new_tokens": 48
  },
- "test_size": 120,
+ "splits": {
+  "hard": 120,
+  "test": 120
+ },
+ "trainable_params": 2162688,
+ "total_params": 496195456,
+ "train_seconds": 1568.5,
  "versions": {
   "torch": "2.14.1+cpu",
   "transformers": "5.20.2",
   "peft": "0.21.3"
  },
- "quick": false,
- "train_seconds": 1568.5
+ "quick": false
 }

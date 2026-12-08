@@ -57,21 +57,21 @@ def make_plan(device, vram, quick):
     """
     if device == "cuda":
         if vram <= 4.5:
-            plan = dict(train_size=4000, dev_size=300, test_size=400, epochs=2,
+            plan = dict(train_size=4000, dev_size=300, test_size=400, hard_size=200, epochs=2,
                         batch_size=4, grad_accum=4, max_len=320, eval_batch=8)
         elif vram <= 6.5:
-            plan = dict(train_size=6000, dev_size=300, test_size=400, epochs=2,
+            plan = dict(train_size=6000, dev_size=300, test_size=400, hard_size=200, epochs=2,
                         batch_size=8, grad_accum=2, max_len=384, eval_batch=16)
         else:
-            plan = dict(train_size=8000, dev_size=400, test_size=500, epochs=2,
+            plan = dict(train_size=8000, dev_size=400, test_size=500, hard_size=250, epochs=2,
                         batch_size=16, grad_accum=1, max_len=384, eval_batch=32)
         plan.update(lr=5e-4, checkpoint_every=100)
     else:
-        plan = dict(train_size=200, dev_size=50, test_size=120, epochs=1,
+        plan = dict(train_size=200, dev_size=50, test_size=120, hard_size=120, epochs=1,
                     batch_size=1, grad_accum=1, max_len=256, eval_batch=4,
                     lr=1e-3, checkpoint_every=10)
     if quick:
-        plan.update(train_size=60, dev_size=20, test_size=30, epochs=1,
+        plan.update(train_size=60, dev_size=20, test_size=30, hard_size=20, epochs=1,
                     batch_size=2, grad_accum=1, max_len=256, eval_batch=2,
                     checkpoint_every=10)
     return plan
@@ -142,48 +142,63 @@ def main():
 
     t0 = time.time()
     splits = data_mod.make_splits(cfg, os.path.join(results, "data"), say=say)
-    train_mod.train(cfg, splits["train"], os.path.join(results, "adapter"),
-                    os.path.join(results, "train_log.jsonl"), say=say)
+    params = train_mod.train(cfg, splits["train"], os.path.join(results, "adapter"),
+                             os.path.join(results, "train_log.jsonl"), say=say)
 
-    base_preds_path = os.path.join(results, "preds_base.jsonl")
-    tuned_preds_path = os.path.join(results, "preds_tuned.jsonl")
-    base_preds = eval_mod.evaluate(cfg, splits["test"], None, base_preds_path, say=say)
-    tuned_preds = eval_mod.evaluate(cfg, splits["test"], os.path.join(results, "adapter"),
-                                    tuned_preds_path, say=say)
+    def run_eval(split_name):
+        base = eval_mod.evaluate(cfg, splits[split_name], None,
+                                 os.path.join(results, f"preds_base_{split_name}.jsonl"), say=say)
+        tuned = eval_mod.evaluate(cfg, splits[split_name], os.path.join(results, "adapter"),
+                                  os.path.join(results, f"preds_tuned_{split_name}.jsonl"), say=say)
+        b = report_mod.score(base)
+        t = report_mod.score(tuned)
+        return {"base": b, "tuned": t,
+                "delta_execution_accuracy": round(t["execution_accuracy"] - b["execution_accuracy"], 4)}
 
-    base = report_mod.score(base_preds)
-    tuned = report_mod.score(tuned_preds)
-    report_mod.write_table(base, tuned, os.path.join(results, "eval_table.md"), cfg)
-    report_mod.write_plots(base, tuned, os.path.join(results, "train_log.jsonl"),
-                           os.path.join(results, "plots"))
-    metrics = {"base": base, "tuned": tuned,
-               "delta_execution_accuracy": round(tuned["execution_accuracy"] - base["execution_accuracy"], 4)}
-    with open(os.path.join(results, "metrics.json"), "w") as f:
-        json.dump(metrics, f, indent=1)
+    metrics = {"hard": run_eval("hard"), "full": run_eval("test")}
+
+    cores = torch.get_num_threads()
+    hardware = (f"{gpu_name}, {vram} GB" if device == "cuda"
+                else f"{cores} CPU core{'' if cores == 1 else 's'}, no GPU")
     config = {
-        "device": device, "gpu": gpu_name, "vram_gb": vram,
-        "model": cfg.model_name, "dtype": str(dtype).replace("torch.", ""),
+        "device": device, "gpu": gpu_name, "vram_gb": vram, "hardware": hardware,
+        "model": cfg.model_name, "license": "Apache 2.0",
+        "dtype": str(dtype).replace("torch.", ""),
         "lora": {"rank": cfg.rank, "alpha": cfg.alpha, "dropout": cfg.dropout,
                  "targets": ["q_proj", "k_proj", "v_proj", "o_proj"]},
         "training": {"train_size": cfg.train_size, "dev_size": cfg.dev_size, "epochs": cfg.epochs,
                      "batch_size": cfg.batch_size, "grad_accum": cfg.grad_accum,
                      "max_len": cfg.max_len, "lr": cfg.lr, "seed": cfg.seed},
         "decoding": {"strategy": "greedy", "max_new_tokens": cfg.max_new_tokens},
-        "test_size": cfg.test_size,
+        "splits": {"hard": len(splits["hard"]), "test": len(splits["test"])},
+        "trainable_params": params["trainable_params"], "total_params": params["total_params"],
+        "train_seconds": train_seconds(os.path.join(results, "train_log.jsonl")),
         "versions": {"torch": torch.__version__,
                      "transformers": __import__("transformers").__version__,
                      "peft": __import__("peft").__version__},
         "quick": args.quick,
-        "train_seconds": train_seconds(os.path.join(results, "train_log.jsonl")),
     }
+    meta = dict(config)
+    meta["max_new_tokens"] = cfg.max_new_tokens
+
+    with open(os.path.join(results, "metrics.json"), "w") as f:
+        json.dump(metrics, f, indent=1)
     with open(os.path.join(results, "config.json"), "w") as f:
         json.dump(config, f, indent=1)
+    report_mod.write_table(metrics, os.path.join(results, "eval_table.md"), meta)
+    report_mod.write_plots(metrics, os.path.join(results, "train_log.jsonl"),
+                           os.path.join(results, "plots"))
+    examples = report_mod.example_pairs(os.path.join(results, "preds_base_hard.jsonl"),
+                                        os.path.join(results, "preds_tuned_hard.jsonl"))
+    report_mod.write_report(metrics, meta, os.path.join(HERE, "REPORT.md"), examples)
 
     say("=" * 68)
-    say(f"base execution accuracy      {base['execution_accuracy']*100:.1f}%  ({base['n']} examples)")
-    say(f"fine-tuned execution accuracy {tuned['execution_accuracy']*100:.1f}%  "
-        f"({metrics['delta_execution_accuracy']*100:+.1f} points)")
-    say(f"artifacts in {results}/: metrics.json, eval_table.md, plots/, preds_base.jsonl, preds_tuned.jsonl")
+    for key, name in (("hard", "hard split"), ("full", "full split")):
+        m = metrics[key]
+        say(f"{name}: base {m['base']['execution_accuracy']*100:.1f}% -> "
+            f"fine-tuned {m['tuned']['execution_accuracy']*100:.1f}% "
+            f"({m['delta_execution_accuracy']*100:+.1f} points, n={m['base']['n']})")
+    say(f"artifacts in {results}/: metrics.json, eval_table.md, plots/, predictions for both splits")
     say(f"total wall time {(time.time()-t0)/60:.1f} min")
     say("=" * 68)
     print("\n" + open(os.path.join(results, "eval_table.md")).read())

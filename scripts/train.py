@@ -161,3 +161,5 @@ def train(cfg, rows, out_dir, log_path, say=print):
     log.close()
     say(f"train: finished {step} steps in {(time.time()-t0)/60:.1f} min, {tokens_seen} tokens, "
         f"peak memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024/1024:.2f} GB")
+    return {"trainable_params": sum(p.numel() for p in params),
+            "total_params": sum(p.numel() for p in model.parameters())}

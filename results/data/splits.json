@@ -1,1 +1,1 @@
-{"sizes": {"train": 200, "dev": 50, "test": 120}, "seed": 0}
+{"sizes": {"train": 200, "dev": 50, "test": 120, "hard": 120}, "seed": 0}

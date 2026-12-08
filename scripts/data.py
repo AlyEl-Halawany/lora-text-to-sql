@@ -53,7 +53,8 @@ def make_splits(cfg, out_dir, say=print):
     """Write train, dev and test jsonl files, reusing them when they exist."""
     os.makedirs(out_dir, exist_ok=True)
     marker = os.path.join(out_dir, "splits.json")
-    sizes = {"train": cfg.train_size, "dev": cfg.dev_size, "test": cfg.test_size}
+    sizes = {"train": cfg.train_size, "dev": cfg.dev_size, "test": cfg.test_size,
+             "hard": cfg.hard_size}
     if os.path.exists(marker):
         with open(marker) as f:
             existing = json.load(f)
@@ -74,9 +75,23 @@ def make_splits(cfg, out_dir, say=print):
         with open(os.path.join(out_dir, name + ".jsonl"), "w") as f:
             for r in out[name]:
                 f.write(json.dumps(r) + "\n")
+
+    # The hard split is drawn from what is left of the pool, so it overlaps
+    # nothing above, and it keeps only examples with at least two SQL features:
+    # a filter plus an aggregate, an ordering or a join, or two of those.
+    hard = []
+    for r in pool[at:]:
+        if r["band"] >= 2:
+            hard.append(r)
+        if len(hard) == sizes["hard"]:
+            break
+    out["hard"] = hard
+    with open(os.path.join(out_dir, "hard.jsonl"), "w") as f:
+        for r in hard:
+            f.write(json.dumps(r) + "\n")
     with open(marker, "w") as f:
         json.dump({"sizes": sizes, "seed": cfg.seed}, f)
-    for name in ("train", "dev", "test"):
+    for name in ("train", "dev", "test", "hard"):
         bands = {}
         for r in out[name]:
             bands[r["band"]] = bands.get(r["band"], 0) + 1

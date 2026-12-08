@@ -11,24 +11,41 @@ returns the right rows.
 
 ## Results
 
-Held out test set, 120 examples, greedy decoding, same prompt for both models.
+Two held out splits, both disjoint from training, greedy decoding, same prompt
+for both models.
+
+### Hard split, the headline
+
+120 examples whose gold query needs at least two SQL features: a filter plus an
+aggregate, an ordering or a join, or two of those.
+
+| Model | Execution accuracy | 95% CI | Valid SQL | Exact match |
+| --- | --- | --- | --- | --- |
+| Base `Qwen2.5-0.5B-Instruct` | 51.7% | [42.5, 60.0] | 85.0% | 15.0% |
+| LoRA fine-tune | 73.3% | [65.8, 80.8] | 95.0% | 38.3% |
+
+**+21.7 points**, 62 to 88 correct out of 120, and the confidence intervals do
+not overlap. Invalid SQL drops from 18 to 6.
+
+### Full test split
+
+120 examples with no difficulty filter, so mostly single condition lookups.
 
 | Model | Execution accuracy | 95% CI | Valid SQL | Exact match |
 | --- | --- | --- | --- | --- |
 | Base `Qwen2.5-0.5B-Instruct` | 80.0% | [72.5, 86.7] | 88.3% | 35.8% |
 | LoRA fine-tune | 81.7% | [75.0, 88.3] | 94.2% | 58.3% |
 
-The honest reading: the 1.7 point gap in execution accuracy is 2 examples out
-of 120 and sits inside the noise. What the fine-tune clearly does is stop
-producing queries that fail to execute (invalid SQL halves, 14 down to 7) and
-write the output in the expected shape (exact match 35.8% to 58.3%). On the
-harder slice of the test set, queries with a filter plus an aggregate or an
-ordering, accuracy goes from 57.7% to 69.2%.
+**+1.7 points**, 96 to 98 out of 120, which is 2 examples and sits inside the
+noise. It is reported because it is what the average actually did, and because
+it is the point of the whole exercise: the average over this dataset is
+dominated by easy examples that were never the problem. The base model is
+already at 80% there because most questions are single condition lookups.
 
 These numbers come from the CPU fallback plan, 200 training examples on one
 core, which is the run I had hardware for. `run.py` on a GPU uses 4000 to 8000
-examples and will produce its own numbers in `results/`. Full discussion in
-[`REPORT.md`](REPORT.md).
+examples and will produce its own numbers in `results/`. Full discussion,
+including the by band breakdown, in [`REPORT.md`](REPORT.md).
 
 ## Run it
 
@@ -104,6 +121,10 @@ training.
 | GPU, 8 GB and up | 8000 | 2 | 16 x 1 | 384 |
 | CPU | 200 | 1 | 1 x 1 | 256 |
 
+Every plan also evaluates on a hard split of 200 examples (250 on the largest
+tier, 120 on CPU), drawn from the part of the pool that training and the full
+test split do not use.
+
 The 0.5B model in bf16 needs about 1 GB for the weights, so the batch sizes
 above are chosen for activation memory, not for the weights. The CPU row is
 sized for one core, where training runs at about 13 tokens per second, so 200
@@ -121,7 +142,8 @@ scripts/train.py       LoRA training loop with checkpoint and resume
 scripts/evaluate.py    batched greedy generation and scoring
 scripts/report.py      metrics, confidence interval, table, plots
 scripts/svglite.py     dependency free SVG charts
-results/               everything the run produces
+results/               everything the run produces, including predictions
+                       for both models on both splits
 ```
 
 ## Limitations
